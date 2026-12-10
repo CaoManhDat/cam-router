@@ -1,0 +1,56 @@
+# cam-router local config. Same struct serves K8s via ConfigMap.
+listen: 0.0.0.0:8000
+policy: round_robin # round_robin | least_inflight | token_load | prefix_affinity | weighted_random | strict_affinity | pd_aware | pipeline[:spec]
+# pipeline spec example: pipeline:prefix=3,queue=2,kv=2,gate=0.8,pick=max
+# preset form (must be first key): pipeline:preset=strict,kv=3
+# presets: affinity | strict | load | tokens | lottery | cache
+# Passive health check: eject after this many consecutive failures, readmit
+# after this many seconds (a success readmits immediately). K8s readiness
+# owns liveness; this owns quality (Ready-but-bad backends).
+outlier_errors: 3
+ejection_secs: 30
+# Backend telemetry: poll each backend's /metrics every N seconds (0 disables).
+# Tolerant parser, >15s stale reads fail open to local inflight.
+telemetry_interval_secs: 5
+# KV-pressure shed threshold (0-1): shed 429 when fresh kv_cache_usage_perc >= this.
+kv_shed_perc: 0.9
+# Scorer weights for prefix_affinity (file-first, no env overrides).
+weights: { prefix: 1.0, load: 0.5, kv: 0.5, tier: 0.2 }
+# Model aliases: target[:weight]|target[:weight]; omitted weight defaults to 1.
+# model_aliases:
+#   chat: llama-8b:90|llama-8b-v2:10
+#   code: qwen-coder
+# Disaggregation: assumed KV-transfer cost (ms/KB of prompt) and assumed
+# full-prefill recompute cost (ms). Shared assumption with the decode mock's
+# TRANSFER_MS_PER_KB; grounded against NIXL measurements in the paid step.
+transfer_ms_per_kb: 2.0
+recompute_ms: 150.0
+discovery:
+  mode: static
+  backends:
+    - { id: a, url: http://localhost:8001, cluster: local }
+    - { id: b, url: http://localhost:8002, cluster: local }
+    - { id: c, url: http://localhost:8003, cluster: local }
+
+# Named routing profiles: policy + scorer weights + limits in one handle.
+# Select with `policy: profile:<name>` (here, `POLICY` env, or pool CR).
+# Missing fields inherit the top level above.
+# profiles:
+#   balanced: { policy: prefix_affinity }
+#   fast: { policy: least_inflight, max_inflight: 50 }
+#   strict: { policy: prefix_affinity, weights: { prefix: 2.0, load: 1.0 }, kv_shed_perc: 0.8 }
+# policy: profile:balanced
+
+# P/D pool example (local): pair with ROLE=prefill / ROLE=decode mocks.
+# discovery:
+#   mode: static
+#   backends:
+#     - { id: pre, url: http://localhost:8601, cluster: local, role: prefill }
+#     - { id: dec, url: http://localhost:8602, cluster: local, role: decode }
+
+# K8s mode (kind / cluster) — uncomment to watch vLLM Pods instead of static list:
+# discovery:
+#   mode: k8s
+#   namespace: llm
+#   selector: app.kubernetes.io/part-of=vllm
+#   port: 8000

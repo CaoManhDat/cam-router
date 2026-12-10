@@ -1,0 +1,12 @@
+# kind cluster-a: emulates region A. Pair with cluster-b for the
+# 2-region story: hierarchical overseer kind proof.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: cam-router-a
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      # router:8000 reachable on localhost:8000 from the bench host
+      - containerPort: 30080
+        hostPort: 8000
+        protocol: TCP

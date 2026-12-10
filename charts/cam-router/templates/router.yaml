@@ -1,0 +1,124 @@
+{{- $name := .Release.Name }}
+{{- $config := printf "listen: 0.0.0.0:8000\npolicy: %s\ndiscovery:\n  mode: k8s\n  selector: %s\n  port: %d\n" .Values.policy .Values.selector (int .Values.port) }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["inference.networking.k8s.io"]
+    resources: ["inferencepools"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+roleRef:
+  kind: Role
+  name: {{ $name }}
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-config
+data:
+  cam-router.yaml: |
+{{ $config | indent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels: { app: {{ $name }} }
+  template:
+    metadata:
+      labels: { app: {{ $name }} }
+      annotations:
+        # The router reads its config at boot: roll Pods when it changes.
+        checksum/config: {{ $config | sha256sum }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: /metrics
+    spec:
+      serviceAccountName: {{ $name }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      containers:
+        - name: router
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: 8000
+          env:
+            - { name: CONFIG, value: /etc/cam-router/cam-router.yaml }
+            - { name: RUST_LOG, value: info }
+            {{- with .Values.redisUrl }}
+            - { name: REDIS_URL, value: {{ . | quote }} }
+            {{- end }}
+            {{- with .Values.upstreamApiKeySecret }}
+            - name: UPSTREAM_API_KEY
+              valueFrom: { secretKeyRef: { name: {{ . | quote }}, key: api-key } }
+            {{- end }}
+            {{- with .Values.inferencePool }}
+            - { name: POOL_API, value: inference.networking.k8s.io/v1 }
+            - { name: POOL_NAME, value: {{ . | quote }} }
+            {{- end }}
+            {{- range $k, $v := .Values.env }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+          volumeMounts:
+            - { name: config, mountPath: /etc/cam-router }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            periodSeconds: 5
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap: { name: {{ $name }}-config }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: { app: {{ $name }} }
+spec:
+  selector: { app: {{ $name }} }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+{{- if gt (int .Values.replicas) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app: {{ $name }} }
+{{- end }}
+{{- if .Values.serviceMonitor }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ $name }}
+spec:
+  selector:
+    matchLabels: { app: {{ $name }} }
+  endpoints:
+    - { port: http, path: /metrics }
+{{- end }}

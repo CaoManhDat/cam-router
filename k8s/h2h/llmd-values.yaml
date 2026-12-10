@@ -1,0 +1,39 @@
+# Inputs for the pinned llm-d-router-standalone v1.0.0 chart. The rendered
+# output is llmd.yaml; no Gateway, Istio, or InferencePool CRD is installed.
+router:
+  inferencePool:
+    create: false
+  modelServers:
+    matchLabels:
+      app: sim
+    targetPorts:
+      - number: 8000
+  epp:
+    image:
+      tag: v1.0.0
+      pullPolicy: IfNotPresent
+    flags:
+      v: 2
+      secure-serving: false
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+  proxy:
+    image: docker.io/envoyproxy/envoy:distroless-v1.33.2
+    failOpen: false
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+  monitoring:
+    prometheus:
+      enabled: false
+      auth:
+        enabled: false
+  tokenizer:
+    enabled: false

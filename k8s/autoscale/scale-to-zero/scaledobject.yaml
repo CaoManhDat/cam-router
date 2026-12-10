@@ -1,0 +1,22 @@
+# Demand = request arrivals per second + requests waiting now (queue_depth,
+# which includes requests held at zero: a held request arrives once, so its
+# rate alone decays to 0 before the fleet wakes). Any demand
+# activates (0 -> 1); each 5 req/s adds a replica; 30 s without demand after
+# the 1 m rate window drains, back to 0.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: sim
+spec:
+  scaleTargetRef: { name: sim }
+  minReplicaCount: 0
+  maxReplicaCount: 4
+  pollingInterval: 5
+  cooldownPeriod: 30
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: http://prometheus.s2z.svc:9090
+        query: (sum(rate(cam_router_model_requests_total[1m])) or vector(0)) + (sum(cam_router_queue_depth) or vector(0))
+        threshold: "5"
+        activationThreshold: "0"

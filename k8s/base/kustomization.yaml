@@ -1,0 +1,22 @@
+# cam-router base: router + 3 vLLM mocks (vLLM-only), K8s-native config.
+# Mocks stand in for vLLM pods; the router discovers them via
+# static DNS here, via Pod watcher in K8s-discovery mode (P-comments in code).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: llm
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - rbac.yaml
+  - router.yaml
+  - mocks.yaml
+  - redis.yaml
+# Pool CRD + default pool live in ../p6/inferencepool.yaml (kustomize
+# forbids cross-dir references, so base can't include it): fresh clusters
+# need `kubectl apply -f k8s/p6/inferencepool.yaml` alongside this base.
+# Router env below already sets POOL_NAME=default and is fail-safe
+# without the CRD (warns, keeps file config).
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: cam-router
+    includeSelectors: true

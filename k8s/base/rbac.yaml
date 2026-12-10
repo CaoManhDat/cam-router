@@ -1,0 +1,32 @@
+# RBAC for the K8s Pod watcher (discovery.mode=k8s): the router lists and
+# watches Pods in its own namespace to build backend URLs from PodIPs.
+# Least privilege: no secrets, no other resources, own namespace only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cam-router-watcher
+  namespace: llm
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  # InferencePool (k8s/p6, or upstream with POOL_API=inference.networking.k8s.io/v1):
+  # the pool watcher GETs the named pool every 5s. Harmless when the CRD
+  # isn't installed (rule just never matches).
+  - apiGroups: ["cam-router.ai", "inference.networking.k8s.io"]
+    resources: ["inferencepools"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cam-router-watcher
+  namespace: llm
+subjects:
+  - kind: ServiceAccount
+    name: default
+    namespace: llm
+roleRef:
+  kind: Role
+  name: cam-router-watcher
+  apiGroup: rbac.authorization.k8s.io

@@ -1,0 +1,8 @@
+# Keep the docker build context lean: sources + manifests only.
+target/
+.git/
+bench-results/
+__pycache__/
+.DS_Store
+*.bundle
+/tmp/

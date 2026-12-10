@@ -1,0 +1,78 @@
+# promtool unit tests for the alerts in prometheus.yaml: scripts/check-alerts.sh
+rule_files: [rules.yml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'cam_router_policy_info{job="cam-router",instance="a",policy="pipeline",spec="qscale=1"}'
+        values: '1x10'
+      - series: 'cam_router_policy_info{job="cam-router",instance="b",policy="pipeline",spec="qscale=0.5"}'
+        values: '1x10'
+      - series: 'cam_router_policy_info{job="cam-router-pd",instance="c",policy="pd_aware",spec=""}'
+        values: '1x10'
+      - series: 'cam_router_policy_info{job="cam-router-pd",instance="d",policy="pd_aware",spec=""}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: CamRouterPolicyDrift
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: CamRouterPolicyDrift
+        exp_alerts:
+          - exp_labels: { severity: warning, job: cam-router }
+            exp_annotations:
+              summary: "Router replicas of cam-router run different policies (a pool reload did not reach all)"
+  - interval: 1m
+    input_series:
+      - series: 'cam_router_ready_endpoints{job="cam-router"}'
+        values: '0x5'
+      # 10% errors: 6/min of 60/min.
+      - series: 'cam_router_requests_total{job="cam-router",status="error"}'
+        values: '0+6x10'
+      - series: 'cam_router_requests_total{job="cam-router",status="ok"}'
+        values: '0+54x10'
+      - series: 'cam_router_shed_total{job="cam-router",reason="kv"}'
+        values: '0+60x10'
+      - series: 'cam_router_scheduler_failures_total{job="cam-router"}'
+        values: '0+1x10'
+      - series: 'cam_router_ejections_total{job="cam-router",backend="vllm-0"}'
+        values: '0 0 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: CamRouterNoReadyEndpoints
+        exp_alerts:
+          - exp_labels: { severity: critical, job: cam-router }
+            exp_annotations: { summary: "cam-router has no routable backend; every request gets 503" }
+      - eval_time: 7m
+        alertname: CamRouterHighErrorRate
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations: { summary: "More than 5% of proxied requests fail" }
+      - eval_time: 7m
+        alertname: CamRouterShedding
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations: { summary: "Router is shedding load (fleet saturated); scale the engines" }
+      - eval_time: 7m
+        alertname: CamRouterSchedulerFailures
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations: { summary: "Requests find no eligible endpoint (model/role filter or empty pool)" }
+      - eval_time: 3m
+        alertname: CamRouterBackendEjected
+        exp_alerts:
+          - exp_labels: { severity: info, job: cam-router, backend: vllm-0 }
+            exp_annotations: { summary: "Backend vllm-0 was ejected for consecutive errors" }
+  # Quiet fleet: no alert fires.
+  - interval: 1m
+    input_series:
+      - series: 'cam_router_ready_endpoints{job="cam-router"}'
+        values: '4x10'
+      - series: 'cam_router_requests_total{job="cam-router",status="ok"}'
+        values: '0+60x10'
+      - series: 'cam_router_requests_total{job="cam-router",status="error"}'
+        values: '0x10'
+    alert_rule_test:
+      - { eval_time: 8m, alertname: CamRouterNoReadyEndpoints, exp_alerts: [] }
+      - { eval_time: 8m, alertname: CamRouterHighErrorRate, exp_alerts: [] }
+      - { eval_time: 8m, alertname: CamRouterShedding, exp_alerts: [] }

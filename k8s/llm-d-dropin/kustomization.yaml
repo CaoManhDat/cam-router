@@ -1,0 +1,12 @@
+# cam-router as a drop-in router for an existing llm-d / Gateway API install:
+# reads the upstream InferencePool (inference.networking.k8s.io/v1) for
+# membership and llm-d.ai/role for P/D. Router only; no mocks, no CRDs.
+#   kubectl apply -k k8s/llm-d-dropin
+# Set `namespace` below to the pool's namespace and POOL_NAME in
+# router.yaml to the pool's name. Then point traffic
+# (Gateway HTTPRoute backendRef or clients) at Service `cam-router:8000`.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: llm-d
+resources:
+  - router.yaml

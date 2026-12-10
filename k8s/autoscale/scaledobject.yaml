@@ -1,0 +1,54 @@
+# KEDA autoscaling for the decode fleet (k8s/pd): scale decode workers on
+# router queue pressure. Cluster provides KEDA + Prometheus — this file only
+# declares the scaling policy:
+#   helm install keda kedacore/keda -n keda --create-namespace
+#   helm install prometheus prometheus-community/kube-prometheus-stack \
+#     -n monitoring --create-namespace
+# Apply after the P/D lab (namespace llm-pd comes from k8s/pd/pd.yaml):
+#   kubectl apply -f k8s/pd/pd.yaml
+#   kubectl apply -f k8s/autoscale/scaledobject.yaml
+# Why decode: prefill is latency-bound (1 replica paces the fleet), decode
+# is throughput-bound (TPOT degrades with inflight — the mock models it, so
+# adding decode replicas is the honest scale-out). Thresholds below are
+# starting points from mock benches, not calibrated values: queue depth >
+# 4 parked or any overload shed-rate means the fleet is behind.
+# The third trigger is predictive: real replicas take minutes to load
+# weights, so queue/shed triggers fire minutes late. It forecasts router
+# concurrency 5 min ahead (set to your cold-start time) from the last 15 min
+# trend and asks for one replica per 32 in flight (your per-replica batch).
+# kind-verify (Ryzen, cluster B): overload bench, watch `decode` replicas grow.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: decode
+  namespace: llm-pd
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: decode
+  pollingInterval: 15
+  cooldownPeriod: 60
+  minReplicaCount: 1
+  maxReplicaCount: 6
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 120
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: http://prometheus.monitoring.svc:9090
+        query: sum(cam_router_queue_depth{role="decode"})
+        threshold: "4"
+    - type: prometheus
+      metadata:
+        serverAddress: http://prometheus.monitoring.svc:9090
+        query: sum(rate(cam_router_shed_total{reason="overload"}[1m]))
+        threshold: "0.5"
+    - type: prometheus
+      metadata:
+        serverAddress: http://prometheus.monitoring.svc:9090
+        query: clamp_min(predict_linear(sum(cam_router_inflight)[15m:30s], 300), 0)
+        threshold: "32"

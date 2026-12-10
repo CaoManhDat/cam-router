@@ -1,0 +1,38 @@
+services:
+  router:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      LISTEN: 0.0.0.0:8000
+      BACKENDS: a:http://mock-a:8001,b:http://mock-b:8001,c:http://mock-c:8001
+      POLICY: round_robin
+    depends_on:
+      - mock-a
+      - mock-b
+      - mock-c
+  mock-a:
+    build: .
+    command: ["mock"]
+    environment:
+      PORT: 8001
+      MOCK_ID: a
+    expose: ["8001"]
+  mock-b:
+    build: .
+    command: ["mock"]
+    environment:
+      PORT: 8001
+      MOCK_ID: b
+    expose: ["8001"]
+  mock-c:
+    build: .
+    command: ["mock"]
+    environment:
+      PORT: 8001
+      MOCK_ID: c
+    expose: ["8001"]
+  prometheus:
+    image: prom/prometheus:latest
+    ports: ["9090:9090"]
+    volumes: ["./prometheus.yml:/etc/prometheus/prometheus.yml"]

@@ -1,0 +1,147 @@
+# 3 mock "vLLM" backends. Separate Deployments (not 3 replicas) so each
+# has a stable id for bench attribution + chaos targeting.
+# Pod label cam-router.ai/backend=vllm is the watcher selector (see mock-a).
+# Backend id in metrics = Pod name (mock-a-xyz), proving Pod-level discovery.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mock-a
+  namespace: llm
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: mock-a }
+  template:
+    metadata:
+      labels:
+        app: mock-a
+        # Dedicated backend label: kustomize `labels` overwrites
+        # app.kubernetes.io/part-of on every resource, so the watcher
+        # selector must NOT use that key (it would match nothing — or
+        # worse, match the router itself). This key exists only on backends.
+        cam-router.ai/backend: vllm
+    spec:
+      containers:
+        - name: mock
+          image: cam-router:latest
+          imagePullPolicy: IfNotPresent
+          args: ["mock"]
+          ports:
+            - containerPort: 8001
+          # Liveness (K8s) owns dead-Pod detection: kubelet restarts + endpoint
+          # removal feeds the router's Pod watcher. Quality (Ready-but-bad) is
+          # the router's passive ejection — see registry.rs. Both halves needed.
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8001 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8001 }
+            periodSeconds: 10
+          env:
+            - name: PORT
+              value: "8001"
+            - name: MOCK_ID
+              value: mock-a
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mock-a
+  namespace: llm
+spec:
+  selector: { app: mock-a }
+  ports:
+    - port: 8001
+      targetPort: 8001
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mock-b
+  namespace: llm
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: mock-b }
+  template:
+    metadata:
+      labels:
+        app: mock-b
+        # (see mock-a for why this key, not part-of)
+        cam-router.ai/backend: vllm
+    spec:
+      containers:
+        - name: mock
+          image: cam-router:latest
+          imagePullPolicy: IfNotPresent
+          args: ["mock"]
+          ports:
+            - containerPort: 8001
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8001 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8001 }
+            periodSeconds: 10
+          env:
+            - name: PORT
+              value: "8001"
+            - name: MOCK_ID
+              value: mock-b
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mock-b
+  namespace: llm
+spec:
+  selector: { app: mock-b }
+  ports:
+    - port: 8001
+      targetPort: 8001
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mock-c
+  namespace: llm
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: mock-c }
+  template:
+    metadata:
+      labels:
+        app: mock-c
+        # (see mock-a for why this key, not part-of)
+        cam-router.ai/backend: vllm
+    spec:
+      containers:
+        - name: mock
+          image: cam-router:latest
+          imagePullPolicy: IfNotPresent
+          args: ["mock"]
+          ports:
+            - containerPort: 8001
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8001 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8001 }
+            periodSeconds: 10
+          env:
+            - name: PORT
+              value: "8001"
+            - name: MOCK_ID
+              value: mock-c
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mock-c
+  namespace: llm
+spec:
+  selector: { app: mock-c }
+  ports:
+    - port: 8001
+      targetPort: 8001

@@ -1,0 +1,28 @@
+# Router config via ConfigMap (file-first, not env-only).
+# K8s-discovery mode: Pods labelled cam-router.ai/backend=vllm become backends
+# as http://<podIP>:8001. (NOT app.kubernetes.io/part-of: kustomize
+# kustomize `labels` overwrites that key on every resource, which would match
+# nothing — or the router itself.) Scale/roll/kill flows into the registry
+# with no router restart. Static DNS list kept below as local-dev fallback.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cam-router-config
+  namespace: llm
+data:
+  cam-router.yaml: |
+    listen: 0.0.0.0:8000
+    policy: prefix_affinity
+    max_inflight: 100
+    discovery:
+      mode: k8s
+      namespace: llm
+      selector: cam-router.ai/backend=vllm
+      port: 8001
+    # Static fallback (local/compose, or when the API server is unreachable):
+    # discovery:
+    #   mode: static
+    #   backends:
+    #     - { id: mock-a, url: http://mock-a:8001, cluster: kind-a }
+    #     - { id: mock-b, url: http://mock-b:8001, cluster: kind-a }
+    #     - { id: mock-c, url: http://mock-c:8001, cluster: kind-a }

@@ -1,0 +1,37 @@
+# Scale-to-zero lab: the llm-d drop-in router in front of an engine fleet
+# that KEDA scales 0 <-> N on request demand. At zero the router holds
+# requests (COLD_START_WAIT_MS) instead of answering 503; arrivals count as
+# demand, so the first request wakes the fleet and is served once a Pod is
+# Ready: clients see a slow first response, never an error.
+#   kubectl apply -k k8s/autoscale/scale-to-zero   (needs KEDA)
+#   scripts/kind-s2z-verify.sh                       (proof on kind)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: s2z
+resources:
+  - namespace.yaml
+  - ../../llm-d-dropin
+  - sim.yaml
+  - prometheus.yaml
+  - scaledobject.yaml
+patches:
+  # Plain Pod discovery (no InferencePool CRD needed for the lab).
+  - target: { kind: ConfigMap, name: cam-router-config }
+    patch: |
+      - op: replace
+        path: /data/cam-router.yaml
+        value: |
+          listen: 0.0.0.0:8000
+          policy: pipeline
+          discovery:
+            mode: k8s
+            selector: app=sim
+            port: 8000
+  - target: { kind: Deployment, name: cam-router }
+    patch: |
+      - op: replace
+        path: /spec/template/spec/containers/0/env/2/value
+        value: ""
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: COLD_START_WAIT_MS, value: "120000" }

@@ -1,0 +1,254 @@
+# P/D lab: 1 prefill + 2 decode mocks, pd_aware router. Kind-safe, no GPU.
+# Roles ride the cam-router.ai/role Pod label (watcher maps it to Backend.role);
+# the router splits pools by it. Apply: kubectl apply -f k8s/pd/pd.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: llm-pd
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prefill
+  namespace: llm-pd
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: prefill }
+  template:
+    metadata:
+      labels:
+        app: prefill
+        cam-router.ai/backend: vllm
+        cam-router.ai/role: prefill
+    spec:
+      containers:
+        - name: mock
+          image: cam-router:latest
+          imagePullPolicy: IfNotPresent
+          args: ["mock"]
+          ports:
+            - containerPort: 8001
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8001 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8001 }
+            periodSeconds: 10
+          env:
+            - name: PORT
+              value: "8001"
+            - name: MOCK_ID
+              value: prefill-0
+            - name: ROLE
+              value: prefill
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prefill
+  namespace: llm-pd
+spec:
+  selector: { app: prefill }
+  ports:
+    - port: 8001
+      targetPort: 8001
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: decode
+  namespace: llm-pd
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: decode }
+  template:
+    metadata:
+      labels:
+        app: decode
+        cam-router.ai/backend: vllm
+        cam-router.ai/role: decode
+    spec:
+      containers:
+        - name: mock
+          image: cam-router:latest
+          imagePullPolicy: IfNotPresent
+          args: ["mock"]
+          ports:
+            - containerPort: 8001
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8001 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8001 }
+            periodSeconds: 10
+          env:
+            - name: PORT
+              value: "8001"
+            - name: MOCK_ID
+              value: decode
+            - name: ROLE
+              value: decode
+            - name: CHUNKS
+              value: "50"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: decode
+  namespace: llm-pd
+spec:
+  selector: { app: decode }
+  ports:
+    - port: 8001
+      targetPort: 8001
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cam-router-pd-config
+  namespace: llm-pd
+data:
+  cam-router.yaml: |
+    listen: 0.0.0.0:8000
+    policy: pd_aware
+    max_inflight: 100
+    discovery:
+      mode: k8s
+      namespace: llm-pd
+      selector: cam-router.ai/backend=vllm
+      port: 8001
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: router
+  namespace: llm-pd
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: router
+  template:
+    metadata:
+      labels:
+        app: router
+    spec:
+      containers:
+        - name: router
+          image: cam-router:latest
+          imagePullPolicy: IfNotPresent
+          args: ["router"]
+          ports:
+            - containerPort: 8000
+          env:
+            - name: CONFIG
+              value: /etc/cam-router/cam-router.yaml
+            - name: RUST_LOG
+              value: info
+            # Shared prefix view (route-to-any), same contract as k8s/base.
+            - name: REDIS_URL
+              value: redis://redis:6379
+          volumeMounts:
+            - name: config
+              mountPath: /etc/cam-router
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 1, memory: 512Mi }
+      volumes:
+        - name: config
+          configMap: { name: cam-router-pd-config }
+---
+# Router Service: Prometheus scrape target + bench port-forward target.
+# (Bench: kubectl port-forward -n llm-pd svc/router 8100:8000.)
+apiVersion: v1
+kind: Service
+metadata:
+  name: router
+  namespace: llm-pd
+spec:
+  selector: { app: router }
+  ports:
+    - port: 8000
+      targetPort: 8000
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cam-router-watcher
+  namespace: llm-pd
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cam-router-watcher
+  namespace: llm-pd
+subjects:
+  - kind: ServiceAccount
+    name: default
+    namespace: llm-pd
+roleRef:
+  kind: Role
+  name: cam-router-watcher
+  apiGroup: rbac.authorization.k8s.io
+---
+# Redis: shared prefix-view backend (same contract as k8s/base/redis.yaml).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: llm-pd
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: redis }
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          args: ["--save", "", "--appendonly", "no", "--maxmemory", "64mb",
+                 "--maxmemory-policy", "allkeys-lru"]
+          ports:
+            - containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: llm-pd
+spec:
+  selector: { app: redis }
+  ports:
+    - port: 6379
+      targetPort: 6379
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: router
+  namespace: llm-pd
+spec:
+  selector: { app: router }
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

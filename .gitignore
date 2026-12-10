@@ -1,0 +1,9 @@
+/target
+__pycache__/
+*.pyc
+
+# Raw benchmark output: published as the bench-data release asset, not in git
+bench-results/
+gpu-results/
+.DS_Store
+.gpu-run-failure-test*/

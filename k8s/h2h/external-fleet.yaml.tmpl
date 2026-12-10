@@ -1,0 +1,74 @@
+# One socat forwarder per external engine. The Pod labels and target port are
+# identical to sim.yaml so both routers can keep using Kubernetes Pod discovery.
+# ${FLEET_SIZE} and ${ENGINE_TARGETS} are rendered by scripts/h2h.sh.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: sim
+  namespace: h2h
+spec:
+  serviceName: sim
+  replicas: ${FLEET_SIZE}
+  selector:
+    matchLabels:
+      app: sim
+  template:
+    metadata:
+      labels:
+        app: sim
+        cam-router.ai/backend: vllm
+        llm-d.ai/engine-type: vllm
+    spec:
+      containers:
+        - name: sim
+          image: alpine/socat:1.7.4.4-r0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              pod_name=$(hostname)
+              ordinal=${pod_name##*-}
+              case "$ordinal" in
+                ''|*[!0-9]*) echo "unexpected StatefulSet hostname: $pod_name" >&2; exit 1 ;;
+              esac
+              # ENGINE_TARGETS is an intentional space-separated list.
+              set -- $ENGINE_TARGETS
+              if [ "$ordinal" -ge "$#" ]; then
+                echo "no engine target for ordinal $ordinal" >&2
+                exit 1
+              fi
+              shift "$ordinal"
+              exec socat TCP-LISTEN:8000,reuseaddr,fork "TCP:$1"
+          env:
+            - name: ENGINE_TARGETS
+              value: "${ENGINE_TARGETS}"
+          ports:
+            - name: http
+              containerPort: 8000
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 1
+            failureThreshold: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sim
+  namespace: h2h
+spec:
+  # Headless Service provides sim-0.sim.h2h.svc.cluster.local for calibration.
+  clusterIP: None
+  selector:
+    app: sim
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

@@ -1,0 +1,12 @@
+# kind cluster-b: emulates region B. Same manifests, different cluster name.
+# Staged for the hierarchical overseer (cluster-a serves the local lab)
+# demo (regional pick across clusters) without re-writing manifests.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: cam-router-b
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8001
+        protocol: TCP

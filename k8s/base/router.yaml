@@ -1,0 +1,67 @@
+# Router: single Deployment (autoscaling targets the decode fleet, not the
+# router — see ../autoscale/scaledobject.yaml). Metrics on :8000/metrics
+# (same port as traffic).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: router
+  namespace: llm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: router
+  template:
+    metadata:
+      labels:
+        app: router
+    spec:
+      # Drain waits for in-flight streams: SHUTDOWN_DELAY_SECS (3) + longest generation.
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: router
+          image: cam-router:latest
+          imagePullPolicy: IfNotPresent
+          args: ["router"]
+          ports:
+            - containerPort: 8000
+          env:
+            - name: CONFIG
+              value: /etc/cam-router/cam-router.yaml
+            - name: RUST_LOG
+              value: info
+            # Pool watcher (hot-reload on): needs the InferencePool CRD
+            # (../p6/inferencepool.yaml, installed by this kustomization).
+            # Fail-safe without it: warns and keeps file config.
+            - name: POOL_NAME
+              value: default
+            - name: POOL_NAMESPACE
+              value: llm
+            # Shared prefix view (route-to-any): empty = local-only stores.
+            # Bundled Redis above; fail-open to local on any Redis error.
+            - name: REDIS_URL
+              value: redis://redis:6379
+          volumeMounts:
+            - name: config
+              mountPath: /etc/cam-router
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 1, memory: 512Mi }
+      volumes:
+        - name: config
+          configMap: { name: cam-router-config }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: router
+  namespace: llm
+spec:
+  selector: { app: router }
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

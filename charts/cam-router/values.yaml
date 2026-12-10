@@ -1,0 +1,30 @@
+image:
+  repository: cam-router
+  tag: latest
+  pullPolicy: IfNotPresent
+replicas: 1
+# Shared prefix/session/batch state across replicas, e.g. redis://redis:6379.
+# Empty: each replica keeps its own view (fine for replicas: 1).
+redisUrl: ""
+# Secret (key `api-key`) holding the engines' --api-key. The router then sends
+# it upstream instead of the client's Authorization. Empty: client auth passes through.
+upstreamApiKeySecret: ""
+# SIGTERM drains in-flight requests, streams included: keep this above
+# SHUTDOWN_DELAY_SECS (3) + your longest generation, or Kubernetes kills them.
+terminationGracePeriodSeconds: 120
+# Prometheus Operator: emit a ServiceMonitor for /metrics. Pods always carry
+# prometheus.io/* scrape annotations for annotation-based setups.
+serviceMonitor: false
+# Upstream InferencePool (inference.networking.k8s.io/v1) to follow, as an
+# llm-d drop-in. Empty: plain Pod discovery with `selector` and `port`.
+inferencePool: llm-d-pool
+# Boot membership; the InferencePool replaces it when set.
+selector: llm-d.ai/inference-serving=true
+port: 8000
+policy: pipeline
+# Extra env, e.g. COLD_START_WAIT_MS: "120000", FLOW_LIMITS: "tenant-a=8",
+# CONTEXT_POOLS: strict.
+env: {}
+resources:
+  requests: { cpu: 100m, memory: 128Mi }
+  limits: { cpu: "1", memory: 512Mi }

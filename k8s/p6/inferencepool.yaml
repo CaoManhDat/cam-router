@@ -1,0 +1,91 @@
+# InferencePool subset (cam-router.ai/v1alpha1). Thin compat layer over the
+# built-in axum proxy: ONE pool CR drives pool membership (pod label
+# selector) + EPP config (policy, weights, limits) with hot-reload —
+# `kubectl apply` replaces.yaml edits AND restarts for these fields.
+# Apply: kubectl apply -f k8s/p6/inferencepool.yaml
+# Non-goals: full Gateway API conformance, multi-pool, tenants, SGLang.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: inferencepools.cam-router.ai
+spec:
+  group: cam-router.ai
+  names:
+    kind: InferencePool
+    plural: inferencepools
+    singular: inferencepool
+    shortNames: [ipool]
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required: [selector, port, policy]
+              properties:
+                selector:
+                  type: object
+                  description: Pod label selector for pool membership
+                  additionalProperties:
+                    type: string
+                  example:
+                    cam-router.ai/backend: vllm
+                port:
+                  type: integer
+                  description: vLLM container port on member Pods
+                extraPorts:
+                  type: array
+                  items: { type: integer }
+                  description: more engine ports per Pod (data-parallel ranks); one backend per (Pod, port)
+                policy:
+                  type: string
+                  description: round_robin | least_inflight | prefix_affinity | pd_aware
+                weights:
+                  type: object
+                  properties:
+                    prefix: { type: number }
+                    load: { type: number }
+                    kv: { type: number }
+                    tier: { type: number }
+                maxInflight:
+                  type: integer
+                queueWaitMs:
+                  type: integer
+                  description: bounded slot-wait ms before shedding (0 keeps current)
+                kvShedPerc:
+                  type: number
+                modelAliases:
+                  type: object
+                  description: alias to target[:weight]|target[:weight] mapping
+                  additionalProperties:
+                    type: string
+                transferMsPerKb:
+                  type: number
+                recomputeMs:
+                  type: number
+                telemetryIntervalSecs:
+                  type: integer
+---
+# Example pool: the default vLLM fleet. Edit + kubectl apply to hot-reload
+# policy/weights/limits/membership — no router restart.
+apiVersion: cam-router.ai/v1alpha1
+kind: InferencePool
+metadata:
+  name: default
+  namespace: llm
+spec:
+  selector:
+    cam-router.ai/backend: vllm
+  port: 8001
+  policy: prefix_affinity
+  weights: { prefix: 1.0, load: 0.5, kv: 0.5, tier: 0.2 }
+  maxInflight: 100
+  kvShedPerc: 0.9
+  transferMsPerKb: 2.0
+  recomputeMs: 150.0
+  telemetryIntervalSecs: 5

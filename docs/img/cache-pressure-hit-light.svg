@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 462" width="760" height="462" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="Engine cache hit rate under cache pressure, cam-router vs llm-d vs vllm-router">
+<rect width="760" height="462" fill="#ffffff"/>
+<text x="16" y="28" font-size="16" font-weight="600" fill="#191919">Engine cache hit rate under cache pressure (higher is better)</text>
+<text x="16" y="48" font-size="12" fill="#666666">Working set fits the fleet's caches but not one engine's. Without pressure, all three tie.</text>
+<rect x="16" y="62" width="12" height="12" rx="2" fill="#257de0"/><text x="34" y="72" font-size="12" fill="#666666">cam-router</text>
+<rect x="128" y="62" width="12" height="12" rx="2" fill="#f47230"/><text x="146" y="72" font-size="12" fill="#666666">llm-d</text>
+<rect x="205" y="62" width="12" height="12" rx="2" fill="#00b894"/><text x="223" y="72" font-size="12" fill="#666666">vllm-router</text>
+<line x1="220" y1="90" x2="220" y2="414" stroke="#c2c2c2" stroke-width="1"/>
+<text x="220" y="430" font-size="11" fill="#666666" text-anchor="middle">0</text>
+<line x1="340.0" y1="90" x2="340.0" y2="414" stroke="#e7e7e7" stroke-width="1"/>
+<text x="340.0" y="430" font-size="11" fill="#666666" text-anchor="middle">0.25</text>
+<line x1="460.0" y1="90" x2="460.0" y2="414" stroke="#e7e7e7" stroke-width="1"/>
+<text x="460.0" y="430" font-size="11" fill="#666666" text-anchor="middle">0.5</text>
+<line x1="580.0" y1="90" x2="580.0" y2="414" stroke="#e7e7e7" stroke-width="1"/>
+<text x="580.0" y="430" font-size="11" fill="#666666" text-anchor="middle">0.75</text>
+<line x1="700" y1="90" x2="700" y2="414" stroke="#e7e7e7" stroke-width="1"/>
+<text x="700" y="430" font-size="11" fill="#666666" text-anchor="middle">1</text>
+<text x="210" y="118.5" font-size="12" fill="#191919" text-anchor="end">kind sim, many-prefix</text>
+<g><title>cam-router: 0.899</title><path d="M220,96h427.5a4,4 0 0 1 4,4v3a4,4 0 0 1 -4,4h-427.5z" fill="#257de0"/></g>
+<text x="656.52" y="105" font-size="10" fill="#666666">0.899</text>
+<g><title>llm-d: 0.903</title><path d="M220,109h429.4a4,4 0 0 1 4,4v3a4,4 0 0 1 -4,4h-429.4z" fill="#f47230"/></g>
+<text x="658.44" y="118" font-size="10" fill="#666666">0.903</text>
+<g><title>vllm-router: 0.774</title><path d="M220,122h367.5a4,4 0 0 1 4,4v3a4,4 0 0 1 -4,4h-367.5z" fill="#00b894"/></g>
+<text x="596.52" y="131" font-size="10" fill="#666666">0.774</text>
+<text x="210" y="173.5" font-size="12" fill="#191919" text-anchor="end">kind sim, multi-turn</text>
+<g><title>cam-router: 0.590</title><path d="M220,151h279.2a4,4 0 0 1 4,4v3a4,4 0 0 1 -4,4h-279.2z" fill="#257de0"/></g>
+<text x="508.2" y="160" font-size="10" fill="#666666">0.590</text>
+<g><title>llm-d: 0.528</title><path d="M220,164h249.4a4,4 0 0 1 4,4v3a4,4 0 0 1 -4,4h-249.4z" fill="#f47230"/></g>
+<text x="478.44" y="173" font-size="10" fill="#666666">0.528</text>
+<g><title>vllm-router: 0.346</title><path d="M220,177h162.1a4,4 0 0 1 4,4v3a4,4 0 0 1 -4,4h-162.1z" fill="#00b894"/></g>
+<text x="391.08" y="186" font-size="10" fill="#666666">0.346</text>
+<text x="210" y="228.5" font-size="12" fill="#191919" text-anchor="end">2x A6000, many-prefix (1 run)</text>
+<g><title>cam-router: 0.889</title><path d="M220,206h422.7a4,4 0 0 1 4,4v3a4,4 0 0 1 -4,4h-422.7z" fill="#257de0"/></g>
+<text x="651.72" y="215" font-size="10" fill="#666666">0.889</text>
+<g><title>llm-d: 0.878</title><path d="M220,219h417.4a4,4 0 0 1 4,4v3a4,4 0 0 1 -4,4h-417.4z" fill="#f47230"/></g>
+<text x="646.44" y="228" font-size="10" fill="#666666">0.878</text>
+<g><title>vllm-router: 0.580</title><path d="M220,232h274.4a4,4 0 0 1 4,4v3a4,4 0 0 1 -4,4h-274.4z" fill="#00b894"/></g>
+<text x="503.4" y="241" font-size="10" fill="#666666">0.580</text>
+<text x="210" y="283.5" font-size="12" fill="#191919" text-anchor="end">2x A6000, multi-turn (1 run)</text>
+<g><title>cam-router: 0.888</title><path d="M220,261h422.2a4,4 0 0 1 4,4v3a4,4 0 0 1 -4,4h-422.2z" fill="#257de0"/></g>
+<text x="651.24" y="270" font-size="10" fill="#666666">0.888</text>
+<g><title>llm-d: 0.887</title><path d="M220,274h421.8a4,4 0 0 1 4,4v3a4,4 0 0 1 -4,4h-421.8z" fill="#f47230"/></g>
+<text x="650.76" y="283" font-size="10" fill="#666666">0.887</text>
+<g><title>vllm-router: 0.470</title><path d="M220,287h221.6a4,4 0 0 1 4,4v3a4,4 0 0 1 -4,4h-221.6z" fill="#00b894"/></g>
+<text x="450.6" y="296" font-size="10" fill="#666666">0.470</text>
+<text x="210" y="338.5" font-size="12" fill="#191919" text-anchor="end">Mac Metal, many-prefix</text>
+<g><title>cam-router: 0.365</title><path d="M220,316h171.2a4,4 0 0 1 4,4v3a4,4 0 0 1 -4,4h-171.2z" fill="#257de0"/></g>
+<text x="400.2" y="325" font-size="10" fill="#666666">0.365</text>
+<text x="226" y="338" font-size="10" fill="#666666">not run</text>
+<g><title>vllm-router: 0.370</title><path d="M220,342h173.6a4,4 0 0 1 4,4v3a4,4 0 0 1 -4,4h-173.6z" fill="#00b894"/></g>
+<text x="402.6" y="351" font-size="10" fill="#666666">0.370</text>
+<text x="210" y="393.5" font-size="12" fill="#191919" text-anchor="end">Mac Metal, multi-turn</text>
+<g><title>cam-router: 0.916</title><path d="M220,371h435.7a4,4 0 0 1 4,4v3a4,4 0 0 1 -4,4h-435.7z" fill="#257de0"/></g>
+<text x="664.6800000000001" y="380" font-size="10" fill="#666666">0.916</text>
+<text x="226" y="393" font-size="10" fill="#666666">not run</text>
+<g><title>vllm-router: 0.916</title><path d="M220,397h435.7a4,4 0 0 1 4,4v3a4,4 0 0 1 -4,4h-435.7z" fill="#00b894"/></g>
+<text x="664.6800000000001" y="406" font-size="10" fill="#666666">0.916</text>
+</svg>

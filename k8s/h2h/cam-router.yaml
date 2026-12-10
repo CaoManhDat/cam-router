@@ -1,0 +1,112 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cam-router
+  namespace: h2h
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cam-router-watcher
+  namespace: h2h
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cam-router-watcher
+  namespace: h2h
+subjects:
+  - kind: ServiceAccount
+    name: cam-router
+    namespace: h2h
+roleRef:
+  kind: Role
+  name: cam-router-watcher
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cam-router-config
+  namespace: h2h
+data:
+  cam-router.yaml: |
+    listen: 0.0.0.0:8000
+    policy: pipeline
+    max_inflight: 100
+    queue_wait_ms: 0
+    telemetry_interval_secs: 1
+    discovery:
+      mode: k8s
+      namespace: h2h
+      selector: cam-router.ai/backend=vllm
+      port: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cam-router
+  namespace: h2h
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cam-router
+  template:
+    metadata:
+      labels:
+        app: cam-router
+    spec:
+      serviceAccountName: cam-router
+      containers:
+        - name: router
+          image: cam-router:h2h
+          imagePullPolicy: IfNotPresent
+          args: ["router"]
+          env:
+            - name: CONFIG
+              value: /etc/cam-router/cam-router.yaml
+            - name: TELEMETRY_INTERVAL
+              value: "1"
+            - name: RUST_LOG
+              value: info
+          ports:
+            - name: http
+              containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 1
+            failureThreshold: 30
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/cam-router
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: cam-router-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cam-router
+  namespace: h2h
+spec:
+  selector:
+    app: cam-router
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
